@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ef-etiket",
+  "main": "cloudflare/index.ts",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "ef-etiket-db",
+    "database_id": "626b5a5c-32ff-4787-ac5d-376ddb93c92e"
+  }],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "rules": [{"type":"Text","globs":["**/globals.css"],"fallthrough":true}]
+}
