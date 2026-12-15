@@ -45,10 +45,10 @@ b.textContent=p.name;sub.textContent=[p.sku,p.codes[0]].filter(Boolean).join('  
 if(p.inactive){const tag=document.createElement('span');tag.className='inactive';tag.textContent='Satışa kapalı';b.after(tag)}
 for(let v of [p.qty||'—',p.price?money(p.price):'—',p.error||money(p.each)])tr.insertCell().textContent=v
 tr.cells[4].style.fontWeight='600'
-if(source==='İkas'){
+if(source==='İkas'||source==='CSV'){
  const qty=document.createElement('input')
  qty.type='number';qty.min=1;qty.max=99999;qty.value=p.qty||'';qty.placeholder='Adet'
- qty.title=p.manual?'Elle girildi. Otomatik değere dönmek için sil.':p.fromName?'Ürün adından alındı':'Paket içi adedi düzelt'
+ qty.title=p.manual?'Elle girildi. Otomatik değere dönmek için sil.':p.defaultQty?'Birim belirtilmediği için 1 adet kabul edildi.':p.fromName?'Ürün adından alındı':'Paket içi adedi düzelt'
  qty.className=p.manual?'qty manual':'qty'
  tr.cells[2].replaceChildren(qty)
  qty.onkeydown=e=>{if(e.key==='Enter')qty.blur()}
@@ -98,7 +98,7 @@ const detected=autoField(data)
 for(const o of $('field').options)if(o.value)o.textContent=(o.value===detected?'Önerilen · ':'')+o.value+' ('+(ref?.unit[o.value]??'—')+')'
 function exampleQty(){
  const k=$('field').value||detected,n=possible(ref?.unit[k])?ref.unit[k]:ref&&nameQty(ref)
- txt('sample',(ref&&possible(n)?ref.sku+' • '+n+' adet / paket':'Otomatik adet bulunamadı.')+'\nİkas’ta miktar yoksa ürün adının sonundaki x8, x12 gibi adetler kullanılır.')
+ txt('sample',(ref&&possible(n)?ref.sku+' • '+n+' adet / paket':'Otomatik adet bulunamadı.')+'\nİkas’ta miktar yoksa ürün adındaki x8, x12 gibi adetler kullanılır. Adet bulunamazsa 1 kabul edilir.')
 }
 $('field').onchange=exampleQty
 $('mapping').hidden=!s.stamp
@@ -155,13 +155,17 @@ function prep(r){
  let qty=possible(r.unit[c.field])?Number(r.unit[c.field]):0
  const fromName=!qty&&source==='İkas'?nameQty(r):0
  if(fromName)qty=fromName
- if(!Number.isSafeInteger(qty)||qty<1||qty>99999||c.check&&String(r.unit[c.check])!==c.value)qty=0
+ const unit=c.check?String(r.unit[c.check]??'').trim():''
+ const mismatch=r.nonPiece||(unit!==''&&unit!==c.value)
+ const defaultQty=!qty&&!mismatch&&!possible(r.manual)
+ if(defaultQty)qty=1
+ if(mismatch)qty=0
  const codes=r.codes.filter(code=>String(code??'').trim())
  if(possible(r.manual))qty=Number(r.manual)
  let each=qty?Math.round(price/qty):0
  const display=r.customVariant||r.variant||''
  const full=display&&display!==r.main?(r.main||r.name)+' · '+display:r.name
- return {...r,codes,name:full,main:r.main||r.name,display,price,qty,each,fromName:!!fromName,error:!qty?'Birim eksik':each<=0?'Fiyat eksik':!codes.length?'Barkod eksik':''}
+ return {...r,codes,name:full,main:r.main||r.name,display,price,qty,each,defaultQty,fromName:!!fromName,error:!qty?'Birim uyuşmuyor':each<=0?'Fiyat eksik':!codes.length?'Barkod eksik':''}
 }
 function refresh(){
 
@@ -262,10 +266,11 @@ $('file').onchange=async e=>{
  let name=get('ürün adi','isim','ad','name','ürün ismi'),sku=get('sku','stok kodu'),code=get('barkod','barcode','barkod listesi').split(/[,;|]/)[0]
  let price=get('satiş fiyati','fiyat','sell price','satiş fiyati (tl)').replace(/\s|₺|TL/g,'')
  let qty=get('satilan ürün miktari','satilan birim','adet'),u=get('satilan ürün birimi','ürün birimi','birim')
- if(u&&!/^adet$/i.test(u))qty=''
- return {id:sku||code||String(i),name,sku,codes:[code],prices:[{sellPrice:Number(price.includes(',')?price.replaceAll('.','').replace(',','.'):price)}],unit:{Adet:Number(qty.replace(',','.'))},cats:get('kategoriler','kategori').split(/[;,]/).filter(Boolean)}
+ const nonPiece=!!u&&!/^adet$/i.test(u)
+ if(nonPiece)qty=''
+ return {id:sku||code||String(i),name,sku,codes:[code],prices:[{sellPrice:Number(price.includes(',')?price.replaceAll('.','').replace(',','.'):price)}],nonPiece,unit:{Adet:Number(qty.replace(',','.'))},cats:get('kategoriler','kategori').split(/[;,]/).filter(Boolean)}
  })
- if(!rows.some(r=>r.name&&r.codes[0]&&r.prices[0].sellPrice&&r.unit.Adet))throw Error('CSV başlıkları: Ürün Adı, SKU, Barkod, Satış Fiyatı, Satılan Ürün Miktarı. Birim Adet olmalı.')
+ if(!rows.some(r=>r.name&&r.codes[0]&&r.prices[0].sellPrice))throw Error('CSV başlıkları: Ürün Adı, SKU, Barkod, Satış Fiyatı.')
  if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('Tekrar eden SKU var.')
  await replace(rows,'CSV')
  }catch(err){info(err.message)}

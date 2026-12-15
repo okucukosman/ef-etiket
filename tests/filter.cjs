@@ -9,7 +9,7 @@ $('rows').insertRow = () => {
   const row = {
     cells:[], classList:{toggle(){}},
     insertCell(){
-      const cell = {style:{}, append(child){this.child=child}, replaceChildren(){}}
+      const cell = {style:{}, append(child){this.child=child}, replaceChildren(child){this.child=child}}
       this.cells.push(cell)
       return cell
     }
@@ -20,15 +20,41 @@ $('rows').insertRow = () => {
 $('filter').selectedIndex = 5
 const ctx = vm.createContext({
   $, document:{querySelector:()=>({}),createElement:()=>({})},
-  source:'İkas', c:{list:''}, possible:v=>Number(v)>0, nameQty:()=>0, money:String, busy:false,
+  source:'İkas', c:{list:'',field:'amount',check:'unit',value:'Adet'}, money:String, busy:false,
   txt:(id,t)=>{$(id).textContent=t}, info:()=>{}, sel:new Map(), on:(id,fn)=>$(id).onclick=fn
 })
-for(const [first,next] of [['function prep(', 'function refresh('],
+for(const [first,next] of [['function possible(', 'function refresh('],
   ['function needsCode(', "on('more',"], ['let planned=', 'function workbook('],
   ['let items=', 'function pair('], ["$('all').onchange=", "on('clear',"]]){
   const start=js.indexOf(first)
   vm.runInContext(js.slice(start,js.indexOf(next,start)),ctx)
 }
+const product={id:'sample',name:'Kalem',sku:'K',prices:[{sellPrice:24}],unit:{},codes:['123'],cats:[]}
+assert.equal(ctx.prep({...product,name:'Kalem x8'}).qty,8)
+assert.equal(ctx.prep({...product,name:'Kalem x8',unit:{amount:6}}).qty,6)
+assert.equal(ctx.prep({...product,unit:{unit:'Kg'}}).qty,0)
+for(const source of ['CSV','İkas']){
+  ctx.source=source
+  ctx.data=[{...product}]
+  ctx.s={rows:ctx.data.map(ctx.prep)}
+  ctx.save=()=>{}
+  $('filter').selectedIndex=0
+  ctx.render()
+  const row=ctx.s.rows[0]
+  assert.equal(row.qty,1)
+  assert.equal(row.each,2400)
+  assert.equal(row.error,'')
+  for(const value of ['6','']){
+    const input=rows[0].cells[2].child
+    input.validity={valid:true}
+    input.value=value
+    input.onchange()
+    assert.equal(row.qty,value?6:1)
+    assert.equal(row.each,value?400:2400)
+    assert.equal(ctx.prep(ctx.data[0]).qty,row.qty)
+  }
+}
+$('filter').selectedIndex=5
 ctx.s={rows:[[],[''],['  '],['123']].map((codes,id)=>ctx.prep({
   id,product:'p',name:'Item '+id,prices:[],unit:{},cats:[],codes
 }))}

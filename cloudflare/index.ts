@@ -57,7 +57,7 @@ async function handle(req:Request,env:Config){
  }
  const page=markup.replace(/<a href=\/signout-with-chatgpt[^>]*>Çıkış<\/a>/,'<button id="logout" class="exit">Çıkış yap</button>')
  const cache=await cacheKey(owner,await authKey())
- return html(`<div id="workspace" data-scope="${scope}" data-cache="${cache}">${page}</div><script src="/ef.js?v=14"></script>`)
+ return html(`<div id="workspace" data-scope="${scope}" data-cache="${cache}">${page}</div><script src="/ef.js?v=15"></script>`)
 }
 export default {
  async fetch(req:Request,env:Config){
