@@ -64,7 +64,7 @@ export async function POST(req: Request){
  const item=live.listProduct.data.find((p:any)=>p.id===product)
  const v=item?.variants?.find((x:any)=>x.id===variant)
  if(!v)return fail('Varyant bulunamadı. Yeniden eşitle.')
- const codes=(v.barcodeList||[]).filter(Boolean)
+ const codes=(v.barcodeList||[]).filter((code:unknown)=>String(code??'').trim())
  const current=await db.prepare(historySQL+' AND p.variant=?').bind(owner,variant).first<any>()
  if(codes.length&&(!current||!codes.includes(current.code)))return fail('İkas’ta barkod var. Değiştirilmedi.')
  if(current&&(current.product!==product||v.sku&&v.sku!==current.sku))return fail('Ürün veya SKU değişmiş. İşlem durdu.')

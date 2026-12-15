@@ -14,15 +14,22 @@ let s,visible=[],limit=100,busy=false,sel=new Map()
 const fmt=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}),money=n=>fmt.format(n/100)
 function options(id,values,title){$(id).replaceChildren(new Option(title,''),...values.map(v=>new Option(v,v)))}
 function info(t){txt($('settings').open?'note':'msg',t)}
+function needsCode(p){return !!p.product&&!p.codes.length}
+function selectable(p){return !p.error||needsCode(p)}
+function targets(){return s.rows.filter(p=>sel.has(p.id)&&needsCode(p))}
 function totals(){
-const assign=$('filter').selectedIndex===5
-$('plan').hidden=!assign;$('pdf').hidden=$('print').hidden=assign
-if(assign){if(visible.some(p=>!p.product))info('Önce İkas ile eşitle.');transferCount();txt('count',transferIds.size+' seçili');$('clear').hidden=!transferIds.size;return}
-let n=[...sel.values()].reduce((a,b)=>a+b,0)
-txt('count',sel.size+' ürün · '+n+' etiket')
-$('pdf').disabled=!n;$('print').disabled=!n;$('clear').hidden=!n
-let valid=visible.filter(p=>!p.error),m=valid.filter(p=>sel.has(p.id)).length
-$('all').checked=!!m&&m==valid.length;$('all').indeterminate=m>0&&m<valid.length
+ const count=targets().length
+ const n=s.rows.reduce((sum,p)=>sum+(p.error?0:sel.get(p.id)||0),0)
+ $('plan').hidden=!count
+ $('plan').textContent='Barkod Üret ('+count+')'
+ $('plan').disabled=!count
+ txt('count',sel.size+' seçili · '+n+' etiket')
+ $('pdf').disabled=$('print').disabled=!n
+ $('clear').hidden=!sel.size
+ const valid=visible.filter(selectable),m=valid.filter(p=>sel.has(p.id)).length
+ $('all').checked=!!m&&m===valid.length
+ $('all').indeterminate=m>0&&m<valid.length
+ $('all').disabled=!valid.length
 }
 function render(reset=true){
 if(!s)return; $('empty').hidden=!!s.rows.length
@@ -50,12 +57,15 @@ if(source==='İkas'){
  const r=data.find(x=>x.id===p.id)
  if(qty.value)r.manual=Number(qty.value);else delete r.manual
  delete p.manual;Object.assign(p,prep(r))
- if(p.error)sel.delete(p.id)
+ if(!selectable(p))sel.delete(p.id)
  save();render(false);info(p.qty?p.sku+' · '+p.qty+' adet':'Paket içi adedi gir.')
  }
 }
-if(f===5){transferRow(p,tr,cb,n);continue}
-n.type='number';n.min=1;n.max=999;n.value=sel.get(p.id)||1;tr.insertCell().append(n);cb.disabled=n.disabled=!!p.error
+const cell=tr.insertCell()
+cb.disabled=!selectable(p)
+n.type='number';n.min=1;n.max=999;n.value=sel.get(p.id)||1
+if(!p.codes.length)cell.textContent=p.product?'Barkod yok':'Eşitle'
+else{cell.append(n);n.disabled=!!p.error}
 cb.onchange=()=>{if(cb.checked)sel.set(p.id,+n.value);else sel.delete(p.id);tr.classList.toggle('sel',cb.checked);totals();if(f==3&&!cb.checked)render(false)}
 n.oninput=()=>{if(n.value&&n.validity.valid){cb.checked=true;cb.onchange()}}
 n.onchange=()=>n.value=sel.get(p.id)||1
@@ -70,10 +80,16 @@ $('q').onkeydown=e=>{
 if(e.key!='Enter'||!s)return
 let q=e.target.value.trim(),found=s.rows.filter(p=>q&&(p.codes.includes(q)||p.sku===q))
 if(found.length!=1)return info('Tek bir barkod veya SKU gerekli.')
-let p=found[0];if(p.error)return info(p.error)
+let p=found[0];if(!selectable(p))return info(p.error)
 sel.set(p.id,Math.min(999,(sel.get(p.id)||0)+1));e.target.value='';info(p.sku+' eklendi');render()}
-$('all').onchange=()=>{if($('filter').selectedIndex===5){for(const p of visible)if(p.product){if($('all').checked)transferIds.add(p.id);else transferIds.delete(p.id)}render(false);return}for(let p of visible)if(!p.error){if($('all').checked)sel.set(p.id,sel.get(p.id)||1);else sel.delete(p.id)}render(false)}
-on('clear',()=>{transferIds.clear();sel.clear();render()})
+$('all').onchange=()=>{
+ for(const p of visible)if(selectable(p)){
+  if($('all').checked)sel.set(p.id,sel.get(p.id)||1)
+  else sel.delete(p.id)
+ }
+ render(false)
+}
+on('clear',()=>{sel.clear();render()})
 function settings(){
 let keys=[...new Set(data.flatMap(p=>Object.keys(p.unit)))]
 options('field',keys.filter(k=>data.some(p=>possible(p.unit[k]))),'Otomatik');options('check',keys.filter(k=>k!=='amount'&&!data.some(p=>possible(p.unit[k]))),'Tümü adet');options('list',s.lists,'Varsayılan satış')
@@ -126,14 +142,15 @@ function prep(r){
  const fromName=!qty&&source==='İkas'?nameQty(r):0
  if(fromName)qty=fromName
  if(!Number.isSafeInteger(qty)||qty<1||qty>99999||c.check&&String(r.unit[c.check])!==c.value)qty=0
+ const codes=r.codes.filter(code=>String(code??'').trim())
  if(possible(r.manual))qty=Number(r.manual)
  let each=qty?Math.round(price/qty):0
  const display=r.customVariant||r.variant||''
  const full=display&&display!==r.main?(r.main||r.name)+' · '+display:r.name
- return {...r,name:full,main:r.main||r.name,display,price,qty,each,fromName:!!fromName,error:!qty?'Birim eksik':each<=0?'Fiyat eksik':!r.codes[0]?'Barkod eksik':''}
+ return {...r,codes,name:full,main:r.main||r.name,display,price,qty,each,fromName:!!fromName,error:!qty?'Birim eksik':each<=0?'Fiyat eksik':!codes.length?'Barkod eksik':''}
 }
 function refresh(){
- transferIds.clear();
+
  repairCheck(c)
  if(source==='İkas'&&!c.field)c.field=autoField(data)
  if(source==='İkas'&&c.check&&!data.some(r=>String(r.unit[c.check])===c.value))info('Birim kontrolü eşleşmedi. Ayarlarda Tümü adet seçimini kontrol et.')
@@ -239,29 +256,16 @@ $('file').onchange=async e=>{
  await replace(rows,'CSV')
  }catch(err){info(err.message)}
 }
-const transferIds=new Set()
+
 let planned=[]
 const exclusions=()=>[...new Set(data.flatMap(p=>[...p.codes,p.sku]).filter(v=>/^(6160\d{8}|EF\d{8})$/.test(v)))]
-function transferCount(){
- $('plan').textContent='Eşleştir ('+transferIds.size+')'
- $('plan').disabled=!transferIds.size||busy
- let eligible=visible.filter(p=>p.product)
- $('all').checked=eligible.length>0&&eligible.every(p=>transferIds.has(p.id))
- $('all').indeterminate=!$('all').checked&&eligible.some(p=>transferIds.has(p.id))
-}
-function transferRow(p,tr,cb,n){
- const cell=tr.cells[5];cell.replaceChildren()
- cb.disabled=!p.product
- cb.checked=transferIds.has(p.id);tr.classList.toggle('sel',cb.checked)
- cb.onchange=()=>{if(cb.checked)transferIds.add(p.id);else transferIds.delete(p.id);tr.classList.toggle('sel',cb.checked);totals()}
- cell.textContent=p.product?'—':'Eşitle'
- tr.onclick=e=>{if(e.target.tagName!=='INPUT')cb.click()}
-}
 async function transfer(mode,existing=''){
- if(busy)return
+ if(busy)return info('Devam eden işlem bitince tekrar dene.')
  const make=mode==='plan'
+ if(!make&&(!$('confirmSend').checked||$('confirmSend').disabled))return
  if(make){
- const chosen=s.rows.filter(p=>transferIds.has(p.id)&&p.product&&!p.codes.length)
+ const chosen=targets()
+ if(existing&&chosen.length!==1)return info('Tek bir barkodsuz varyant seç.')
  if(!chosen.length||chosen.length>200)return info('1–200 barkodsuz varyant seç.')
  planned=chosen.map(p=>({p,existing}))
  $('planRows').replaceChildren()
@@ -271,9 +275,12 @@ async function transfer(mode,existing=''){
  r.cells=tr.cells
  }
  $('confirmSend').checked=false
+ $('reviewClose').textContent='Vazgeç'
+ $('send').hidden=$('confirmSend').parentElement.hidden=false
+ $('send').textContent='İkas’a aktar'
  $('review').showModal()
  }
- busy=true;$('send').disabled=true;$('reviewClose').disabled=true
+ busy=true;$('confirmSend').disabled=true;$('send').disabled=true;$('reviewClose').disabled=true
  const blocked=exclusions()
  try{
  for(const [i,r] of planned.entries()){
@@ -289,7 +296,7 @@ async function transfer(mode,existing=''){
  else if(result.done){
  r.done=true;r.cells[3].textContent='Aktarıldı'
  const raw=data.find(x=>x.id===p.id)
- raw.codes=[r.code];raw.sku=r.sku;Object.assign(p,prep(raw));transferIds.delete(p.id)
+ raw.codes=[r.code];raw.sku=r.sku;Object.assign(p,prep(raw));if(!selectable(p))sel.delete(p.id)
  await save()
  }
  }catch(e){r.cells[3].textContent=e.message}
@@ -297,7 +304,14 @@ async function transfer(mode,existing=''){
  }finally{
  busy=false;$('reviewClose').disabled=false
  const pending=planned.filter(r=>r.code&&!r.done).length
- txt('planInfo',make?pending+' eşleşme ayrıldı. Henüz İkas’a yazılmadı.':planned.filter(r=>r.done).length+' aktarıldı. Kalanlar için aynı eşleşmeyi tekrar deneyebilirsin.')
+ const done=planned.filter(r=>r.done).length
+ const skipped=sel.size-planned.length
+ txt('planInfo',make
+  ? (skipped?skipped+' barkodlu ürün atlandı. ':'')+pending+' / '+planned.length+' hazır. İkas’a henüz yazılmadı. Ayrılan kodlar geçmişte saklanır.'
+  : done+' / '+planned.length+' aktarıldı.'+(pending?' Başarısız aktarımları tekrar deneyebilirsin.':''))
+ $('reviewClose').textContent=make?'Vazgeç':'Kapat'
+ $('send').hidden=!pending
+ $('confirmSend').parentElement.hidden=!pending
  $('confirmSend').checked=false;$('confirmSend').disabled=!pending
  $('send').textContent=make?'İkas’a aktar':'Tekrar dene'
  render(false)
@@ -307,7 +321,7 @@ on('plan',()=>transfer('plan'))
 on('reviewClose',()=>$('review').close())
 $('review').oncancel=e=>{if(busy)e.preventDefault()}
 $('confirmSend').onchange=()=>$('send').disabled=busy||!$('confirmSend').checked
-on('send',()=>{if($('confirmSend').checked)transfer('apply')})
+on('send',()=>transfer('apply'))
 function workbook(records){
  const esc=x=>String(x??'').replace(/[\x00-\x08\x0b-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  const sheet=[['Barkod','SKU','Ürün / Not','Durum','Oluşturulma (Türkiye)','Ürün ID','Varyant ID'],...records.map(r=>[r.code,r.sku,r.note,r.state==='done'?'Aktarıldı':r.variant?'Bekliyor':'Ayrıldı',new Date(r.created).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}),r.product,r.variant])]
@@ -351,6 +365,7 @@ function showCodes(rows,more,append=false){
  $('older').hidden=!more
  $('copyBatch').disabled=$('printBatch').disabled=!batch.length
  $('issuedList').replaceChildren()
+ const canPair=targets().length===1
  for(const p of batch){
  const row=document.createElement('div'),left=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small'),copy=document.createElement('button'),print=document.createElement('button')
  row.className='row codeItem';left.className='grow';b.textContent=[p.code,p.sku].filter(Boolean).join(" · ")
@@ -358,7 +373,7 @@ function showCodes(rows,more,append=false){
  copy.textContent='Kopyala';copy.onclick=()=>copyCodes([p])
  print.textContent='Yazdır';print.onclick=()=>printCodes([p])
  left.append(b,small);row.append(left,copy,print);
- if(!p.variant&&transferIds.size===1&&$('filter').selectedIndex===5){
+ if(!p.variant&&canPair){
  const use=document.createElement('button');use.textContent='Eşleştir';use.onclick=()=>{$('codesBox').close();transfer('plan',p.code)};row.append(use)
  }
  $('issuedList').append(row)
@@ -421,8 +436,8 @@ let items=[],pos=0
 function prepare(){
  let byId=new Map(s.rows.map(p=>[p.id,p]));items=[]
  for(let [id,n] of sel){
+ const item=byId.get(id);if(!item||item.error)continue
  if(n+items.length>1000)throw Error('En fazla 1000 etiket.')
- let item=byId.get(id);if(!item||item.error)throw Error('Seçimi kontrol et.')
  items.push(...Array(n).fill(item))
  }
  if(!items.length)throw Error('Ürün seç.')

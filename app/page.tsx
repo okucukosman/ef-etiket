@@ -15,5 +15,5 @@ export default async function Page(){
  <details><summary>Şifremi unuttum</summary><p>Giriş ekranında e-posta adresini gir ve şifre adımında “Şifremi unuttum”u seç. Google, Apple veya Microsoft ile üye olduysan o hesabın şifresini sıfırla.</p>
  <a href={chatGPTSignInPath('/')} target="_top">Giriş ekranına git</a> · <a href="https://help.openai.com/en/articles/4936828" target="_blank" rel="noreferrer">Yardım</a></details></>}
  </article></main>
- return <><div id="workspace" data-scope={scope} dangerouslySetInnerHTML={{__html:markup}}/><Script src="/ef.js?v=11" strategy="afterInteractive"/></>
+ return <><div id="workspace" data-scope={scope} dangerouslySetInnerHTML={{__html:markup}}/><Script src="/ef.js?v=13" strategy="afterInteractive"/></>
 }
