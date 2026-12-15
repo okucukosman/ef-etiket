@@ -29,6 +29,13 @@
       "when": 1797337194553,
       "tag": "0003_aspiring_medusa",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797341972357,
+      "tag": "0004_local_auth",
+      "breakpoints": true
     }
   ]
 }

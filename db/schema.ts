@@ -12,3 +12,24 @@ import {uniqueIndex} from 'drizzle-orm/sqlite-core'
 export const pairs=sqliteTable('ef_pairs',{
  code:text('code').primaryKey(), sku:text('sku').notNull(), seq:integer('seq'), variant:text('variant'), product:text('product'), state:text('state').notNull(), updated:integer('updated').notNull()
 },t=>[uniqueIndex('pairs_sku').on(t.sku),uniqueIndex('pairs_seq').on(t.seq),uniqueIndex('pairs_variant').on(t.variant)])
+export const users=sqliteTable('ef_users',{
+ owner:text('owner').primaryKey().references(()=>members.owner),
+ username:text('username').notNull(),
+ password:text('password_hash'),
+ recovery:text('recovery_hash').notNull(),
+ claimExpiry:integer('claim_expiry'),
+ version:integer('version').notNull().default(1)
+},t=>[uniqueIndex('ef_username').on(t.username)])
+
+export const sessions=sqliteTable('ef_sessions',{
+ digest:text('digest').primaryKey(),
+ owner:text('owner').notNull().references(()=>users.owner),
+ version:integer('version').notNull(),
+ expires:integer('expires').notNull()
+},t=>[index('ef_session_expiry').on(t.expires),index('ef_session_owner').on(t.owner)])
+
+export const attempts=sqliteTable('ef_auth_limits',{
+ bucket:text('bucket').primaryKey(),
+ expires:integer('expires').notNull(),
+ hits:integer('hits').notNull()
+},t=>[index('ef_limit_expiry').on(t.expires)])

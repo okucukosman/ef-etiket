@@ -11,5 +11,5 @@
     "database_id": "626b5a5c-32ff-4787-ac5d-376ddb93c92e"
   }],
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
-  "rules": [{"type":"Text","globs":["**/globals.css"],"fallthrough":true}]
+  "rules": [{"type":"Text","globs":["**/globals.css","**/drizzle/*.sql"],"fallthrough":true}]
 }

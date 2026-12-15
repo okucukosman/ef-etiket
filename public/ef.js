@@ -109,7 +109,21 @@ on('gear',settings);on('close',()=>$('settings').close())
 const defaults={field:'',check:'',value:'',list:'',discount:false,gap:2,edge:0}
 let data=[],c={...defaults},stamp='',newIds=[],changes=[],source='',database
 function db(mode,fn){return new Promise((ok,fail)=>{let tx=database.transaction('ef',mode),r=fn(tx.objectStore('ef'));tx.oncomplete=()=>ok(r.result);tx.onabort=()=>fail(Error('Tarayıcı kaydı başarısız.'))})}
-async function save(){try{await db('readwrite',t=>t.put({data,c,stamp,newIds,changes,source},'catalog'))}catch{info('Kayıt yapılamadı. Sekmeyi açık tut.')}}
+let saving=Promise.resolve(),cacheLocked=false
+async function save(){
+ if(cacheLocked){info('Önbellek açılamadı. Eski kayıt korunuyor.');return}
+ const snapshot={data,c,stamp,newIds,changes,source}
+ saving=saving.then(async()=>{
+  let value=snapshot
+  if(cacheKey){
+   const iv=crypto.getRandomValues(new Uint8Array(12))
+   const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},await cacheKey,new TextEncoder().encode(JSON.stringify(snapshot)))
+   value={iv,sealed}
+  }
+  await db('readwrite',t=>t.put(value,'catalog'))
+ }).catch(()=>info('Kayıt yapılamadı. Sekmeyi açık tut.'))
+ return saving
+}
 function possible(n){return (typeof n==='number'||typeof n==='string')&&Number.isSafeInteger(Number(n))&&n>0&&n<=99999}
 function autoField(rows){
  const keys=[...new Set(rows.flatMap(r=>Object.keys(r.unit).filter(k=>possible(r.unit[k])&&!/id$|price|base|timestamp|created|updated/i.test(k))))]
@@ -180,7 +194,7 @@ async function replace(rows,kind){
  if(!c.field&&s.rows.some(p=>!p.qty))info('Eksik adetleri Paket içi sütununa girebilirsin.')
 }
 async function api(payload){
- let r=await fetch('/api/ikas',{method:'POST',headers:{'Content-Type':'application/json','X-EF':'1'},body:JSON.stringify(payload)})
+ let r=await fetch('/api/ikas',{method:'POST',headers:{'Content-Type':'application/json','X-EF':'1','X-EF-Scope':scope},body:JSON.stringify(payload)})
  if(!r.ok)throw Error('Site bağlantısı • HTTP '+r.status)
  let result=await r.json();if(result.error)throw Error(result.error);return result
 }
@@ -342,7 +356,7 @@ on('excel',async()=>{
  try{
  let all=[],more=true
  while(more){
- const res=await fetch('/api/barcodes',{method:'POST',headers:{'Content-Type':'application/json','X-EF':'1'},body:JSON.stringify({action:'history',offset:all.length})})
+ const res=await fetch('/api/barcodes',{method:'POST',headers:{'Content-Type':'application/json','X-EF':'1','X-EF-Scope':scope},body:JSON.stringify({action:'history',offset:all.length})})
  const out=await res.json();all.push(...out.rows);more=out.more
  }
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([workbook(all)]));a.download='EF-Barkod-SKU.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
@@ -392,7 +406,7 @@ async function codesRequest(issue=false,append=false){
  try{
  if(!append)historySearch=$('codeFind').value.trim()
  const payload=issue?{action:'issue',count:+$('codeCount').value,note:$('codeNote').value,exclude:exclusions()}:{action:'history',search:historySearch,offset:append?batch.length:0}
- const res=await fetch('/api/barcodes',{method:'POST',headers:{'Content-Type':'application/json','X-EF':'1'},body:JSON.stringify(payload)})
+ const res=await fetch('/api/barcodes',{method:'POST',headers:{'Content-Type':'application/json','X-EF':'1','X-EF-Scope':scope},body:JSON.stringify(payload)})
  if(!res.ok)throw Error()
  const out=await res.json()
  if(out.error)return txt('codeInfo',out.error)
@@ -494,9 +508,29 @@ window.onafterprint=()=>$('paper').replaceChildren()
 refresh()
 const scope=document.getElementById('workspace').dataset.scope
 if(!scope)throw Error('Oturum bulunamadı')
+const material=document.getElementById('workspace').dataset.cache
+const cacheKey=material?crypto.subtle.importKey('raw',Uint8Array.from(material.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']):null
+delete document.getElementById('workspace').dataset.cache
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 let openDB=indexedDB.open('ef-labels-'+scope,1)
 openDB.onupgradeneeded=()=>openDB.result.createObjectStore('ef')
-openDB.onsuccess=async()=>{database=openDB.result;let a=await db('readonly',t=>t.get('catalog'));if(a&&!data.length){({data,c,stamp,newIds,changes,source}=a);const migrate='client' in c;delete c.client;refresh();if(migrate)await save()
- if(source==='İkas'&&data.some(r=>!r.diagnostic))info('Alt adları güncellemek için İkas ile eşitle’ye bas.')}}
+openDB.onsuccess=async()=>{
+ database=openDB.result
+ try{
+  let a=await db('readonly',t=>t.get('catalog'))
+  if(!a)return
+  const legacy=!a.sealed
+  if(!legacy){
+   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:a.iv},await cacheKey,a.sealed)
+   a=JSON.parse(new TextDecoder().decode(bytes))
+  }
+  if(data.length)return
+  ;({data,c,stamp,newIds,changes,source}=a)
+  const migrate=(legacy&&cacheKey)||'client' in c||'key' in c
+  delete c.client;delete c.key
+  refresh()
+  if(migrate)await save()
+  if(source==='İkas'&&data.some(r=>!r.diagnostic))info('Alt adları güncellemek için İkas ile eşitle’ye bas.')
+ }catch{cacheLocked=true;info('Önbellek açılamadı. Eski kayıt korunuyor.')}
+}
 })();

@@ -24,3 +24,11 @@ td:nth-child(2),th:nth-child(2){text-align:left;white-space:normal;width:55%}td:
 .entry details{font-size:13px}.entry summary{text-align:center;list-style:none}.entry [role=alert]{color:#ac1548}.exit{padding:5px}
 #issueForm{align-items:end}#codeCount{width:78px}#issuedList{max-height:36vh;overflow:auto}.codeItem{padding:12px 0;border-top:1px solid #eee}.codeItem b{font-size:17px;letter-spacing:1px}.codeItem button{padding:6px 9px}.codeItem small{overflow-wrap:anywhere}#codeInfo{color:#a61451}#codesBox{max-height:94vh}#codesBox .row{flex-wrap:wrap}#codesBox .grow{min-width:128px}
 #review{width:820px}#review td,#review th{text-align:left;white-space:normal;overflow-wrap:anywhere;padding:12px;width:auto}#review td:first-child{width:32%}#review td:nth-child(3){min-width:140px}
+
+.auth [hidden]{display:none!important}
+.auth h2{font-size:17px;margin:18px 0}
+.auth label{display:block;margin:14px 0 6px}
+.auth input:not([type=checkbox]){display:block;width:100%;margin-top:6px;padding:12px}
+.auth small{color:#605b65}
+.auth .links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.auth code{display:block;overflow-wrap:anywhere;background:#fff5f9;padding:14px;margin-bottom:12px;user-select:all}
